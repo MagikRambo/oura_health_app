@@ -9,6 +9,13 @@ A Node.js application for integrating with the Oura Ring API, built with TypeScr
 - Containerized deployment with Docker
 - Kubernetes-ready for Azure Kubernetes Service (AKS)
 
+## Platform
+
+The AKS cluster and container registry this app runs on are managed in
+[mike-k8s-lab](https://github.com/MagikRambo/mike-k8s-lab), with Terraform
+and gated GitHub Actions plan/apply workflows. This repo only builds and
+deploys the app.
+
 ## Prerequisites
 
 - Node.js 20.x or higher
@@ -89,6 +96,14 @@ kubectl create secret generic oura-secrets \
 
 ### Deploy to AKS
 
+Run the **Deploy** workflow from the Actions tab. It builds the image, pushes
+it to ACR, creates the `oura-secrets` secret from the repo secrets, applies
+`k8s-deployment.yaml`, and rolls out the new image. If the cluster was torn
+down, run **Spin up** in
+[mike-k8s-lab](https://github.com/MagikRambo/mike-k8s-lab) first.
+
+To deploy by hand instead:
+
 ```bash
 kubectl apply -f k8s-deployment.yaml
 ```
@@ -124,6 +139,8 @@ kubectl logs -l app=oura-health-app --tail=100 -f
 
 ```
 .
+├── .github/workflows/
+│   └── deploy.yaml       # Build, push and deploy to AKS
 ├── src/
 │   └── index.ts          # Main application entry point
 ├── Dockerfile            # Multi-stage Docker build

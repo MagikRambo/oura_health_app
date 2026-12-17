@@ -1,45 +1,20 @@
-# Spins up the mike-dev-aks cluster
+# Builds the app image, pushes it to ACR, and deploys it to the AKS cluster.
+# The cluster itself is managed in https://github.com/MagikRambo/mike-k8s-lab:
+# run its "Spin up" workflow first if the cluster was torn down.
 
-name: Spin up
+name: Deploy
 
 on:
   workflow_dispatch:
 
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
 jobs:
-  terraform:
-    name: Terraform Apply
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-
-      - name: Load Azure credentials from 1Password
-        uses: 1password/load-secrets-action@v2
-        with:
-          export-env: true
-        env:
-          OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
-          ARM_CLIENT_ID: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_CLIENT_ID"
-          ARM_CLIENT_SECRET: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_CLIENT_SECRET"
-          ARM_SUBSCRIPTION_ID: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_SUBSCRIPTION_ID"
-          ARM_TENANT_ID: "op://${{ vars.OP_VAULT_NAME || 'dev' }}/Azure Service Principal - GitHub Actions/Azure Credentials/AZURE_TENANT_ID"
-
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
-
-      - name: Terraform Init
-        working-directory: terraform
-        run: terraform init
-
-      - name: Terraform Apply
-        working-directory: terraform
-        run: terraform apply -auto-approve
-
   deploy:
     name: Deploy to AKS
     runs-on: ubuntu-latest
-    needs: terraform # waits for the cluster to exist
 
     steps:
       - name: Checkout
@@ -87,3 +62,10 @@ jobs:
 
       - name: Apply Kubernetes Manifests
         run: kubectl apply -f k8s-deployment.yaml
+
+      # The image tag is always :latest, so apply alone won't replace running
+      # pods. Restart them to pull the new image and wait for the rollout.
+      - name: Roll out new image
+        run: |
+          kubectl rollout restart deployment oura-health-app
+          kubectl rollout status deployment oura-health-app --timeout=5m
